@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Settings - AI Meeting Notes{% endblock %}
+{% set active_nav = 'settings' %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card card-pad">
+    <h3>AI Engine</h3>
+    <p class="text-sm">The AI engine is configured via the <code>OPENAI_API_KEY</code> environment
+      variable on the server - it can't be set from the browser for security reasons.</p>
+    <div class="flex items-center gap-8 mt-16">
+      {% if ai_configured %}
+        <span class="badge badge-emerald">Connected</span>
+        <span class="text-secondary text-sm">Analysis and report generation are available.</span>
+      {% else %}
+        <span class="badge badge-coral">Not configured</span>
+        <span class="text-secondary text-sm">Add <code>OPENAI_API_KEY</code> to your <code>.env</code> file and restart the server.</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card card-pad">
+    <h3>Preferences</h3>
+    <div class="field">
+      <label for="pref-default-report">Default Report Format</label>
+      <select id="pref-default-report">
+        <option value="markdown_report">Markdown Report</option>
+        <option value="short_summary">Short Summary</option>
+        <option value="executive_report">Executive Report</option>
+        <option value="meeting_minutes">Meeting Minutes</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="pref-reading-speed">Reading Speed (words per minute)</label>
+      <input type="text" id="pref-reading-speed" value="200">
+    </div>
+    <button class="btn btn-primary btn-sm" id="btn-save-prefs">Save Preferences</button>
+    <div id="prefs-saved-note" class="field-hint" style="display:none; margin-top:10px;">Saved.</div>
+  </div>
+
+  <div class="card card-pad">
+    <h3>Appearance</h3>
+    <p class="text-sm">Switch between light and dark mode. Your preference is remembered on this device.</p>
+    <button class="btn btn-secondary btn-sm" data-theme-toggle>Toggle Dark / Light Mode</button>
+  </div>
+
+  <div class="card card-pad">
+    <h3>Data</h3>
+    <p class="text-sm">Meeting transcripts, reports and action items are stored in the application's
+      SQLite database on the server. Deleting a meeting permanently removes its transcript,
+      analysis, action items and generated reports.</p>
+    <a href="/history" class="btn btn-secondary btn-sm">Manage Meetings</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadPrefs() {
+  try {
+    const prefs = await AppUtils.api("/api/settings");
+    const map = Object.fromEntries(prefs.map(p => [p.key, p.value]));
+    if (map.default_report_type) document.getElementById("pref-default-report").value = map.default_report_type;
+    if (map.reading_speed_wpm) document.getElementById("pref-reading-speed").value = map.reading_speed_wpm;
+  } catch (err) {
+    // Non-fatal: preferences are optional.
+  }
+}
+
+document.getElementById("btn-save-prefs").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-save-prefs");
+  btn.disabled = true;
+  try {
+    await AppUtils.api("/api/settings", { method: "POST", body: { key: "default_report_type", value: document.getElementById("pref-default-report").value } });
+    await AppUtils.api("/api/settings", { method: "POST", body: { key: "reading_speed_wpm", value: document.getElementById("pref-reading-speed").value } });
+    const note = document.getElementById("prefs-saved-note");
+    note.style.display = "block";
+    setTimeout(() => note.style.display = "none", 2500);
+    AppUtils.toast("Preferences saved.", "success");
+  } catch (err) {
+    AppUtils.toast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+loadPrefs();
+</script>
+{% endblock %}

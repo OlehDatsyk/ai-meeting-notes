@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% block title %}{{ meeting.title }} - AI Meeting Notes{% endblock %}
+{% set active_nav = 'history' %}
+{% block page_title %}{{ meeting.title }}{% endblock %}
+{% block topbar_actions %}
+<div class="flex gap-8">
+  <div class="btn btn-secondary btn-sm" style="position:relative;" id="export-menu-btn">
+    Export &#9662;
+    <div id="export-menu" style="display:none; position:absolute; top:110%; right:0; background:var(--bg-surface); border:1px solid var(--border-default); border-radius:var(--radius-sm); box-shadow:var(--shadow-md); min-width:140px; z-index:20;">
+      <a href="/api/meetings/{{ meeting.id }}/export/markdown" class="nav-link" style="color:var(--text-primary); border-radius:0;">Markdown (.md)</a>
+      <a href="/api/meetings/{{ meeting.id }}/export/pdf" class="nav-link" style="color:var(--text-primary); border-radius:0;">PDF (.pdf)</a>
+      <a href="/api/meetings/{{ meeting.id }}/export/txt" class="nav-link" style="color:var(--text-primary); border-radius:0;">Plain text (.txt)</a>
+      <a href="/api/meetings/{{ meeting.id }}/export/json" class="nav-link" style="color:var(--text-primary); border-radius:0;">JSON (.json)</a>
+    </div>
+  </div>
+  {% if meeting.status != 'analyzed' %}
+  <button class="btn btn-primary btn-sm" id="btn-analyze">Analyze with AI</button>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-4 mb-16">
+  <div class="stat-card">
+    <div class="label">Word Count</div>
+    <div class="value" data-count="{{ meeting.word_count }}">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Speakers</div>
+    {% if meeting.speaker_count %}
+    <div class="value" data-count="{{ meeting.speaker_count }}">0</div>
+    {% else %}
+    <div class="value">-</div>
+    {% endif %}
+  </div>
+  <div class="stat-card">
+    <div class="label">Reading Time</div>
+    <div class="value" data-count="{{ meeting.reading_time_minutes }}" data-count-suffix=" min">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Duration</div>
+    <div class="value">{{ (meeting.duration_minutes ~ ' min') if meeting.duration_minutes else '-' }}</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab-btn active" data-tab="analysis">Analysis</button>
+  <button class="tab-btn" data-tab="actions">Action Items <span class="badge badge-neutral" style="margin-left:4px;">{{ meeting.action_items|length }}</span></button>
+  <button class="tab-btn" data-tab="reports">Smart Reports</button>
+  <button class="tab-btn" data-tab="transcript">Transcript</button>
+</div>
+
+<div class="tab-panel active" id="panel-analysis">
+  {% if meeting.status != 'analyzed' %}
+  <div class="empty-state card">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 2L3 14h7l-1 8 11-13h-7l1-7z"/></svg>
+    <h3>Not analyzed yet</h3>
+    <p>Run AI analysis to generate the executive summary, decisions, risks and more.</p>
+    <button class="btn btn-primary mt-16" id="btn-analyze-empty">Analyze with AI</button>
+  </div>
+  {% else %}
+  <div class="card card-pad mb-16">
+    <div class="flex justify-between items-center mb-16">
+      <h3 style="margin:0;">Executive Summary</h3>
+      <button class="btn btn-ghost btn-sm" id="btn-rewrite">Rewrite &#9998;</button>
+    </div>
+    <p id="exec-summary-text">{{ meeting.executive_summary }}</p>
+    <div id="rewrite-box" style="display:none;" class="mt-16">
+      <div class="field">
+        <input type="text" id="rewrite-instruction" placeholder="e.g. make it shorter, more formal tone...">
+      </div>
+      <button class="btn btn-primary btn-sm" id="btn-rewrite-submit">Apply</button>
+      <button class="btn btn-ghost btn-sm" id="btn-rewrite-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <div class="card card-pad mb-16">
+    <h3>Meeting Overview</h3>
+    <p>{{ meeting.meeting_overview }}</p>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="card card-pad">
+      <h3>Key Discussion Points</h3>
+      <ul>{% for item in meeting.key_discussion_points|from_json %}<li>{{ item }}</li>{% else %}<li class="text-secondary">None recorded.</li>{% endfor %}</ul>
+    </div>
+    <div class="card card-pad">
+      <h3>Decisions</h3>
+      <ul>{% for item in meeting.decisions|from_json %}<li>{{ item }}</li>{% else %}<li class="text-secondary">None recorded.</li>{% endfor %}</ul>
+    </div>
+    <div class="card card-pad">
+      <h3>Risks</h3>
+      <ul>{% for item in meeting.risks|from_json %}<li>{{ item }}</li>{% else %}<li class="text-secondary">None recorded.</li>{% endfor %}</ul>
+    </div>
+    <div class="card card-pad">
+      <h3>Open Questions</h3>
+      <ul>{% for item in meeting.open_questions|from_json %}<li>{{ item }}</li>{% else %}<li class="text-secondary">None recorded.</li>{% endfor %}</ul>
+    </div>
+    <div class="card card-pad">
+      <h3>Recommendations</h3>
+      <ul>{% for item in meeting.recommendations|from_json %}<li>{{ item }}</li>{% else %}<li class="text-secondary">None recorded.</li>{% endfor %}</ul>
+    </div>
+    <div class="card card-pad">
+      <h3>Follow-up Tasks</h3>
+      <ul>{% for item in meeting.follow_up_tasks|from_json %}<li>{{ item }}</li>{% else %}<li class="text-secondary">None recorded.</li>{% endfor %}</ul>
+    </div>
+  </div>
+
+  <div class="card card-pad mt-16">
+    <h3>Next Meeting Suggestions</h3>
+    <ul>{% for item in meeting.next_meeting_suggestions|from_json %}<li>{{ item }}</li>{% else %}<li class="text-secondary">None recorded.</li>{% endfor %}</ul>
+  </div>
+
+  {% if meeting.topics|from_json %}
+  <div class="card card-pad mt-16">
+    <h3>Topics Covered</h3>
+    <div class="flex gap-8" style="flex-wrap:wrap;">
+      {% for topic in meeting.topics|from_json %}<span class="badge badge-blue">{{ topic }}</span>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="tab-panel" id="panel-actions">
+  <div class="card">
+    {% if meeting.action_items %}
+    <table>
+      <thead><tr><th>Task</th><th>Assigned</th><th>Priority</th><th>Deadline</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for item in meeting.action_items %}
+        <tr>
+          <td>{{ item.task_description }}</td>
+          <td>{{ item.assigned_to or '-' }}</td>
+          <td><span class="badge {{ 'badge-coral' if item.priority in ['High','Critical'] else ('badge-amber' if item.priority == 'Medium' else 'badge-blue') }}">{{ item.priority }}</span></td>
+          <td class="mono text-sm">{{ item.estimated_deadline or '-' }}</td>
+          <td>
+            <select class="action-status-select" data-item-id="{{ item.id }}" style="width:auto; padding:4px 8px; font-size:12px;">
+              <option value="Pending" {{ 'selected' if item.status == 'Pending' }}>Pending</option>
+              <option value="In Progress" {{ 'selected' if item.status == 'In Progress' }}>In Progress</option>
+              <option value="Done" {{ 'selected' if item.status == 'Done' }}>Done</option>
+            </select>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+      <h3>No action items yet</h3>
+      <p>Run AI analysis to extract action items from this transcript.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tab-panel" id="panel-reports">
+  <div class="card card-pad mb-16">
+    <h3>Generate a Report</h3>
+    <p class="text-sm">Pick a format - each is generated fresh from the transcript and saved below.</p>
+    <div class="flex gap-8" style="flex-wrap:wrap;">
+      <button class="btn btn-secondary btn-sm report-gen-btn" data-type="short_summary">Short Summary</button>
+      <button class="btn btn-secondary btn-sm report-gen-btn" data-type="detailed_summary">Detailed Summary</button>
+      <button class="btn btn-secondary btn-sm report-gen-btn" data-type="executive_report">Executive Report</button>
+      <button class="btn btn-secondary btn-sm report-gen-btn" data-type="meeting_minutes">Meeting Minutes</button>
+      <button class="btn btn-secondary btn-sm report-gen-btn" data-type="follow_up_email">Follow-up Email</button>
+      <button class="btn btn-secondary btn-sm report-gen-btn" data-type="slack_update">Slack Update</button>
+      <button class="btn btn-secondary btn-sm report-gen-btn" data-type="markdown_report">Markdown Report</button>
+    </div>
+  </div>
+  <div class="card" id="reports-list-card">
+    <div class="card-header"><h3>Saved Reports</h3></div>
+    <div id="reports-list" style="padding:24px;">
+      <p class="text-secondary text-sm">Loading...</p>
+    </div>
+  </div>
+</div>
+
+<div class="tab-panel" id="panel-transcript">
+  <div class="card card-pad">
+    <pre class="mono" style="white-space:pre-wrap; margin:0; font-size:13px; line-height:1.7;">{{ meeting.raw_transcript }}</pre>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MEETING_ID = "{{ meeting.id }}";
+
+// ---- Tabs ----
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+    if (btn.dataset.tab === "reports") loadReports();
+  });
+});
+
+// ---- Export menu ----
+const exportBtn = document.getElementById("export-menu-btn");
+const exportMenu = document.getElementById("export-menu");
+exportBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  exportMenu.style.display = exportMenu.style.display === "none" ? "block" : "none";
+});
+document.addEventListener("click", () => { exportMenu.style.display = "none"; });
+
+// ---- Analyze ----
+async function runAnalysis(btn) {
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Analyzing...';
+  try {
+    await AppUtils.api(`/api/meetings/${MEETING_ID}/analyze`, { method: "POST" });
+    AppUtils.toast("Analysis complete.", "success");
+    window.location.reload();
+  } catch (err) {
+    AppUtils.toast(err.message, "error", 6000);
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+const analyzeBtn = document.getElementById("btn-analyze");
+if (analyzeBtn) analyzeBtn.addEventListener("click", () => runAnalysis(analyzeBtn));
+const analyzeEmptyBtn = document.getElementById("btn-analyze-empty");
+if (analyzeEmptyBtn) analyzeEmptyBtn.addEventListener("click", () => runAnalysis(analyzeEmptyBtn));
+
+// ---- Rewrite summary ----
+const rewriteBtn = document.getElementById("btn-rewrite");
+if (rewriteBtn) {
+  rewriteBtn.addEventListener("click", () => {
+    document.getElementById("rewrite-box").style.display = "block";
+  });
+  document.getElementById("btn-rewrite-cancel").addEventListener("click", () => {
+    document.getElementById("rewrite-box").style.display = "none";
+  });
+  document.getElementById("btn-rewrite-submit").addEventListener("click", async () => {
+    const instruction = document.getElementById("rewrite-instruction").value.trim();
+    if (!instruction) { AppUtils.toast("Describe how to rewrite it.", "error"); return; }
+    const submitBtn = document.getElementById("btn-rewrite-submit");
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner spinner-dark"></span>';
+    try {
+      const formData = new FormData();
+      formData.append("instruction", instruction);
+      const result = await AppUtils.api(`/api/meetings/${MEETING_ID}/rewrite-summary`, { method: "POST", body: formData });
+      document.getElementById("exec-summary-text").textContent = result.executive_summary;
+      document.getElementById("rewrite-box").style.display = "none";
+      AppUtils.toast("Summary updated.", "success");
+    } catch (err) {
+      AppUtils.toast(err.message, "error");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Apply";
+    }
+  });
+}
+
+// ---- Action item status ----
+document.querySelectorAll(".action-status-select").forEach(sel => {
+  sel.addEventListener("change", async () => {
+    const formData = new FormData();
+    formData.append("status_value", sel.value);
+    try {
+      await AppUtils.api(`/api/action-items/${sel.dataset.itemId}`, { method: "PATCH", body: formData });
+      AppUtils.toast("Status updated.", "success", 2000);
+    } catch (err) {
+      AppUtils.toast(err.message, "error");
+    }
+  });
+});
+
+// ---- Smart reports ----
+const REPORT_LABELS = {
+  short_summary: "Short Summary", detailed_summary: "Detailed Summary",
+  executive_report: "Executive Report", meeting_minutes: "Meeting Minutes",
+  follow_up_email: "Follow-up Email", slack_update: "Slack Update",
+  markdown_report: "Markdown Report",
+};
+
+document.querySelectorAll(".report-gen-btn").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner spinner-dark"></span> Generating...';
+    try {
+      await AppUtils.api(`/api/meetings/${MEETING_ID}/reports`, {
+        method: "POST", body: { report_type: btn.dataset.type },
+      });
+      AppUtils.toast(`${REPORT_LABELS[btn.dataset.type]} generated.`, "success");
+      loadReports();
+    } catch (err) {
+      AppUtils.toast(err.message, "error", 6000);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = original;
+    }
+  });
+});
+
+async function loadReports() {
+  const container = document.getElementById("reports-list");
+  try {
+    const reports = await AppUtils.api(`/api/meetings/${MEETING_ID}/reports`);
+    if (!reports.length) {
+      container.innerHTML = `<p class="text-secondary text-sm">No reports generated yet. Pick a format above.</p>`;
+      return;
+    }
+    container.innerHTML = reports.map(r => `
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-header">
+          <h3 style="font-size:14px;">${REPORT_LABELS[r.report_type] || r.report_type}</h3>
+          <span class="text-secondary text-sm">${AppUtils.timeAgo(r.created_at)}</span>
+        </div>
+        <div class="card-pad">
+          <pre class="mono" style="white-space:pre-wrap; margin:0; font-size:12.5px; line-height:1.6; max-height:280px; overflow-y:auto;">${AppUtils.escapeHtml(r.content)}</pre>
+        </div>
+      </div>
+    `).join("");
+  } catch (err) {
+    container.innerHTML = `<p class="text-secondary text-sm">Failed to load reports: ${AppUtils.escapeHtml(err.message)}</p>`;
+  }
+}
+</script>
+{% endblock %}

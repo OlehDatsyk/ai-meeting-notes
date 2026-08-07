@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Meeting History - AI Meeting Notes{% endblock %}
+{% set active_nav = 'history' %}
+{% block page_title %}Meeting History{% endblock %}
+{% block topbar_actions %}
+<a href="/new-meeting" class="btn btn-primary btn-sm">+ New Meeting</a>
+{% endblock %}
+
+{% block content %}
+<div class="card card-pad mb-16">
+  <div class="grid grid-4" style="align-items:end;">
+    <div class="field" style="margin-bottom:0;">
+      <label for="search-q">Search</label>
+      <input type="search" id="search-q" placeholder="Title, keyword or topic...">
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="search-status">Status</label>
+      <select id="search-status">
+        <option value="">All</option>
+        <option value="analyzed">Analyzed</option>
+        <option value="pending">Pending</option>
+        <option value="failed">Failed</option>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="search-from">From</label>
+      <input type="date" id="search-from">
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="search-to">To</label>
+      <input type="date" id="search-to">
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3>All Meetings</h3>
+    <span class="text-secondary text-sm" id="result-count"></span>
+  </div>
+  <div id="results-container">
+    <div style="padding:24px;">
+      <div class="skeleton" style="height:18px; width:60%; margin-bottom:10px;"></div>
+      <div class="skeleton" style="height:18px; width:40%;"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const resultsContainer = document.getElementById("results-container");
+const resultCount = document.getElementById("result-count");
+
+function statusBadge(status) {
+  if (status === "analyzed") return '<span class="badge badge-emerald">Analyzed</span>';
+  if (status === "failed") return '<span class="badge badge-coral">Failed</span>';
+  return '<span class="badge badge-neutral">Pending</span>';
+}
+
+async function loadMeetings() {
+  const q = document.getElementById("search-q").value.trim();
+  const status = document.getElementById("search-status").value;
+  const from = document.getElementById("search-from").value;
+  const to = document.getElementById("search-to").value;
+
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (status) params.set("status", status);
+  if (from) params.set("date_from", from);
+  if (to) params.set("date_to", to);
+
+  resultsContainer.innerHTML = `<div style="padding:24px;"><div class="skeleton" style="height:18px;width:60%;margin-bottom:10px;"></div><div class="skeleton" style="height:18px;width:40%;"></div></div>`;
+
+  try {
+    const meetings = await AppUtils.api(`/api/meetings?${params.toString()}`);
+    resultCount.textContent = `${meetings.length} result${meetings.length === 1 ? "" : "s"}`;
+
+    if (!meetings.length) {
+      resultsContainer.innerHTML = `
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <h3>No meetings found</h3>
+          <p>Try a different search or clear your filters.</p>
+        </div>`;
+      return;
+    }
+
+    const rows = meetings.map(m => `
+      <tr>
+        <td><a href="/meeting/${m.id}" style="font-weight:600;">${AppUtils.escapeHtml(m.title)}</a></td>
+        <td>${statusBadge(m.status)}</td>
+        <td class="mono">${m.word_count}</td>
+        <td class="mono">${m.speaker_count}</td>
+        <td class="mono">${m.reading_time_minutes} min</td>
+        <td class="text-secondary text-sm">${AppUtils.timeAgo(m.created_at)}</td>
+        <td>
+          <a href="/meeting/${m.id}" class="btn btn-secondary btn-sm">Open</a>
+          <button class="btn btn-ghost btn-sm" onclick="deleteMeeting('${m.id}')">Delete</button>
+        </td>
+      </tr>`).join("");
+
+    resultsContainer.innerHTML = `
+      <table>
+        <thead><tr><th>Title</th><th>Status</th><th>Words</th><th>Speakers</th><th>Read Time</th><th>Created</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  } catch (err) {
+    resultsContainer.innerHTML = `<div class="empty-state"><h3>Couldn't load meetings</h3><p>${AppUtils.escapeHtml(err.message)}</p></div>`;
+  }
+}
+
+async function deleteMeeting(id) {
+  if (!confirm("Delete this meeting permanently? This cannot be undone.")) return;
+  try {
+    await AppUtils.api(`/api/meetings/${id}`, { method: "DELETE" });
+    AppUtils.toast("Meeting deleted.", "success");
+    loadMeetings();
+  } catch (err) {
+    AppUtils.toast(err.message, "error");
+  }
+}
+
+let debounceTimer;
+["search-q", "search-status", "search-from", "search-to"].forEach(id => {
+  document.getElementById(id).addEventListener("input", () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(loadMeetings, 300);
+  });
+});
+
+loadMeetings();
+</script>
+{% endblock %}

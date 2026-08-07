@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - AI Meeting Notes{% endblock %}
+{% set active_nav = 'dashboard' %}
+{% block page_title %}Dashboard{% endblock %}
+{% block topbar_actions %}
+<a href="/new-meeting" class="btn btn-primary btn-sm">+ New Meeting</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-4 mb-16">
+  <div class="stat-card">
+    <div class="label">Total Meetings</div>
+    <div class="value" data-count="{{ total_meetings }}">0</div>
+    <div class="sub">All time</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Analyzed</div>
+    <div class="value" data-count="{{ analyzed }}">0</div>
+    <div class="sub">Have AI-generated summaries</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Open Action Items</div>
+    <div class="value" data-count="{{ pending_actions }}">0</div>
+    <div class="sub">Not marked Done</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">AI Engine</div>
+    <div class="value" style="font-size:20px;">{{ 'Connected' if ai_configured else 'Not set up' }}</div>
+    <div class="sub">{{ 'OPENAI_API_KEY detected' if ai_configured else 'Add OPENAI_API_KEY in Settings' }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3>Recent Meetings</h3>
+    <a href="/history" class="btn btn-ghost btn-sm">View all &rarr;</a>
+  </div>
+  {% if recent %}
+  <table>
+    <thead>
+      <tr><th>Title</th><th>Status</th><th>Words</th><th>Speakers</th><th>Created</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for m in recent %}
+      <tr>
+        <td><a href="/meeting/{{ m.id }}" style="font-weight:600;">{{ m.title }}</a></td>
+        <td>
+          {% if m.status == 'analyzed' %}<span class="badge badge-emerald">Analyzed</span>
+          {% elif m.status == 'failed' %}<span class="badge badge-coral">Failed</span>
+          {% else %}<span class="badge badge-neutral">Pending</span>{% endif %}
+        </td>
+        <td class="mono">{{ m.word_count }}</td>
+        <td class="mono">{{ m.speaker_count }}</td>
+        <td class="text-secondary text-sm">{{ m.created_at.strftime('%b %d, %Y') }}</td>
+        <td><a href="/meeting/{{ m.id }}" class="btn btn-secondary btn-sm">Open</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3h8l5 5v13H3V3z"/><path d="M13 3v5h5M8 13h8M8 17h5"/></svg>
+    <h3>No meetings yet</h3>
+    <p>Analyze your first transcript to see it appear here.</p>
+    <a href="/new-meeting" class="btn btn-primary mt-16">Analyze a meeting</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

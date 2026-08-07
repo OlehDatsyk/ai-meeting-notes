@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}New Meeting - AI Meeting Notes{% endblock %}
+{% set active_nav = 'new_meeting' %}
+{% block page_title %}New Meeting{% endblock %}
+
+{% block content %}
+<div class="tabs">
+  <button class="tab-btn active" data-tab="paste">Paste Transcript</button>
+  <button class="tab-btn" data-tab="upload">Upload File</button>
+</div>
+
+<div class="tab-panel active" id="panel-paste">
+  <div class="card card-pad">
+    <div class="field">
+      <label for="meeting-title">Meeting Title <span class="text-secondary text-sm">(optional)</span></label>
+      <input type="text" id="meeting-title" placeholder="e.g. Q3 Roadmap Review">
+    </div>
+    <div class="field">
+      <label for="meeting-transcript">Transcript</label>
+      <textarea id="meeting-transcript" rows="14" placeholder="Speaker Name: paste your meeting transcript here...&#10;Another Speaker: ..."></textarea>
+      <div class="field-hint" id="paste-wordcount">0 words</div>
+    </div>
+    <button class="btn btn-primary" id="btn-submit-paste">
+      <span id="paste-btn-label">Analyze Meeting</span>
+    </button>
+  </div>
+</div>
+
+<div class="tab-panel" id="panel-upload">
+  <div class="card card-pad">
+    <div class="field">
+      <label for="upload-title">Meeting Title <span class="text-secondary text-sm">(optional - defaults to filename)</span></label>
+      <input type="text" id="upload-title" placeholder="e.g. Sprint Planning">
+    </div>
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload transcript file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      <div class="primary" id="dropzone-label">Drag &amp; drop a file, or click to browse</div>
+      <div class="secondary">TXT, Markdown, DOCX or PDF &middot; up to 10 MB</div>
+      <input type="file" id="file-input" accept=".txt,.md,.markdown,.docx,.pdf" hidden>
+    </div>
+    <button class="btn btn-primary mt-16" id="btn-submit-upload" disabled>
+      <span id="upload-btn-label">Upload &amp; Analyze</span>
+    </button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // ---- Tabs ----
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+    });
+  });
+
+  // ---- Paste flow ----
+  const transcriptEl = document.getElementById("meeting-transcript");
+  const wordcountEl = document.getElementById("paste-wordcount");
+  transcriptEl.addEventListener("input", () => {
+    const words = transcriptEl.value.trim().split(/\s+/).filter(Boolean).length;
+    wordcountEl.textContent = `${words} word${words === 1 ? "" : "s"}`;
+  });
+
+  document.getElementById("btn-submit-paste").addEventListener("click", async () => {
+    const transcript = transcriptEl.value.trim();
+    if (!transcript) { AppUtils.toast("Paste a transcript first.", "error"); return; }
+    const title = document.getElementById("meeting-title").value.trim();
+    const btn = document.getElementById("btn-submit-paste");
+    const label = document.getElementById("paste-btn-label");
+    btn.disabled = true;
+    label.innerHTML = '<span class="spinner"></span> Creating...';
+    try {
+      const meeting = await AppUtils.api("/api/meetings", {
+        method: "POST",
+        body: { title: title || undefined, transcript },
+      });
+      await analyzeAndRedirect(meeting.id, btn, label);
+    } catch (err) {
+      AppUtils.toast(err.message, "error");
+      btn.disabled = false;
+      label.textContent = "Analyze Meeting";
+    }
+  });
+
+  // ---- Upload flow ----
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("file-input");
+  const uploadBtn = document.getElementById("btn-submit-upload");
+  let selectedFile = null;
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("keypress", (e) => { if (e.key === "Enter") fileInput.click(); });
+  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("dragover");
+    if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener("change", () => { if (fileInput.files.length) setFile(fileInput.files[0]); });
+
+  function setFile(file) {
+    selectedFile = file;
+    document.getElementById("dropzone-label").textContent = `Selected: ${file.name}`;
+    uploadBtn.disabled = false;
+  }
+
+  uploadBtn.addEventListener("click", async () => {
+    if (!selectedFile) return;
+    const title = document.getElementById("upload-title").value.trim();
+    const label = document.getElementById("upload-btn-label");
+    uploadBtn.disabled = true;
+    label.innerHTML = '<span class="spinner"></span> Uploading...';
+
+    const formData = new FormData();
+    formData.append("file", selectedFile);
+    if (title) formData.append("title", title);
+
+    try {
+      const meeting = await AppUtils.api("/api/meetings/upload", { method: "POST", body: formData });
+      await analyzeAndRedirect(meeting.id, uploadBtn, label);
+    } catch (err) {
+      AppUtils.toast(err.message, "error");
+      uploadBtn.disabled = false;
+      label.textContent = "Upload & Analyze";
+    }
+  });
+
+  async function analyzeAndRedirect(meetingId, btn, label) {
+    label.innerHTML = '<span class="spinner"></span> Analyzing with AI...';
+    try {
+      await AppUtils.api(`/api/meetings/${meetingId}/analyze`, { method: "POST" });
+      AppUtils.toast("Meeting analyzed successfully.", "success");
+    } catch (err) {
+      AppUtils.toast(`Saved, but AI analysis failed: ${err.message}`, "error", 6000);
+    } finally {
+      window.location.href = `/meeting/${meetingId}`;
+    }
+  }
+});
+</script>
+{% endblock %}

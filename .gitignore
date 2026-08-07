@@ -1,0 +1,51 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+ENV/
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# --- Environment / secrets ---
+.env
+.env.local
+*.pem
+*.key
+
+# --- Database ---
+*.db
+*.sqlite
+*.sqlite3
+meeting_notes.db
+
+# --- Uploads / generated files ---
+uploads/*
+!uploads/.gitkeep
+exports/*
+!exports/.gitkeep
+
+# --- Logs ---
+*.log
+logs/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# --- Testing / coverage ---
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Node (if any tooling used) ---
+node_modules/
