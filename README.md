@@ -1,5 +1,9 @@
 # AI Meeting Notes
 
+> **Live demo:** [ai-meeting-notes-p0m7.onrender.com](https://ai-meeting-notes-p0m7.onrender.com) · **Repository:** [OlehDatsyk/ai-meeting-notes](https://github.com/OlehDatsyk/ai-meeting-notes)
+>
+> Hosted on Render's free plan, so the first visit after a quiet spell can take up to a minute while the service wakes up.
+
 AI-powered meeting transcript analysis. Paste or upload a transcript and get an executive
 summary, key decisions, action items with owners and deadlines, risks, open questions, and
 purpose-built reports (meeting minutes, executive report, follow-up email, Slack update) -
